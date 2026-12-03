@@ -4819,3 +4819,14 @@ body.guided-preview-active .layout-compare--full { display: none; }
   .group .taper-end-option { grid-template-columns: auto minmax(0, 1fr); }
   .group .taper-end-option .taper-end-input { grid-column: 2; }
 }
+
+/* How-it-works guide: crawlable explanation of the taper calendar. */
+.guide-card h2 { margin-top: 0.2rem; }
+.guide-card h3 { margin: 1.4rem 0 0.4rem; font-size: 1.05rem; }
+.guide-card p, .guide-card li, .guide-card dd { line-height: 1.65; color: var(--text); }
+.guide-steps { padding-left: 1.3rem; display: grid; gap: 0.55rem; }
+.guide-faq { margin: 0; }
+.guide-faq dt { font-weight: 700; margin-top: 0.9rem; }
+.guide-faq dd { margin: 0.25rem 0 0; }
+.guide-card { margin-top: 1.5rem; background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 2rem 0 0; box-shadow: none; }
+.guide-card > p, .guide-card > ol, .guide-card > dl { max-width: 72ch; }
