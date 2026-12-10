@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drug Plan Billing Reference for Canadian Pharmacies | CalendRx</title>
+  <meta name="description" content="Carrier IDs, pharmacy help desk numbers, card layouts and common rejections for Canadian drug plans: TELUS Health, Express Scripts Canada, Medavie Blue Cross, Green Shield, NS Pharmacare and more.">
+  <link rel="canonical" href="https://calendrx.ca/tools/insurance/">
+  <link rel="icon" href="/website-icon.png" type="image/png">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/tools/insurance/insurance.css">
+  <script src="/tools/insurance/plans-data.js" defer></script>
+  <script src="/tools/insurance/insurance.js" defer></script>
+</head>
+<body>
+  <div class="app-shell" id="insurance-tool">
+    <nav class="site-nav" aria-label="Primary"><div class="site-nav-inner">
+      <a href="/" class="site-brand" aria-label="CalendRx home"><img src="/website-icon.png" alt="" width="30" height="30"><span>CalendRx</span></a>
+      <a href="/" class="site-nav-link">Taper Planner</a>
+      <a href="/tools/" class="site-nav-link">Other Pharmacy Tools</a>
+      <a href="/tools/insurance/" class="site-nav-link is-current" aria-current="page">Insurance</a>
+    </div></nav>
+    <main>
+      <section class="hero tools-hero">
+        <div class="hero-brand"><img src="/website-icon.png" alt="CalendRx logo" class="hero-logo">
+          <div><p class="section-kicker">Billing reference</p><h1>Drug plan billing reference</h1>
+            <p class="hero-copy">Find a plan's carrier ID, pharmacy help line, how to read its card, and what common rejections mean.</p>
+          </div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="ins-title">
+        <div class="section-heading"><div><p class="section-kicker">Plans</p><h2 id="ins-title">Find a plan</h2></div></div>
+        <div class="ins-search-row">
+          <label for="ins-search"><span>Insurer, network or carrier number</span><input id="ins-search" type="search" placeholder="e.g. Canada Life, Medavie, 16" autocomplete="off" aria-controls="ins-results"></label>
+          <label for="ins-kind"><span>Type</span><select id="ins-kind">
+            <option value="all">All plans</option>
+            <option value="network">Claims networks</option>
+            <option value="insurer">Insurers</option>
+            <option value="provincial">Provincial</option>
+            <option value="federal">Federal</option>
+            <option value="program">Programs</option>
+            <option value="unverified">Not checked yet</option>
+          </select></label>
+          <button id="ins-clear" class="button button-secondary" type="button">Clear</button>
+        </div>
+        <p class="ins-hint">Tip: the same carrier number can mean different insurers on different networks (11 is Canada Life on TELUS Health but iA on Express Scripts Canada). Check the network named on the card. <span id="ins-total"></span>.</p>
+        <p id="ins-count" class="ins-count" role="status" aria-live="polite"></p>
+        <div id="ins-results" class="ins-results"></div>
+        <noscript><p>Turn on JavaScript to search the plan list.</p></noscript>
+      </section>
+      <section class="card" aria-labelledby="ins-about">
+        <div class="section-heading"><div><p class="section-kicker">About this list</p><h2 id="ins-about">Reference only</h2></div></div>
+        <p class="ins-notice">Details come from each carrier's pharmacy manual or official website, linked under every plan with the date they were checked. Plans and numbers change: if a claim response or the patient's card disagrees with this page, follow the card and the carrier. Card pictures here are generic diagrams, not real cards. CalendRx isn't affiliated with any insurer, network or government program.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
