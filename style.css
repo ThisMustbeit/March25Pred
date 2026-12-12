@@ -4830,3 +4830,98 @@ body.guided-preview-active .layout-compare--full { display: none; }
 .guide-faq dd { margin: 0.25rem 0 0; }
 .guide-card { margin-top: 1.5rem; background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 2rem 0 0; box-shadow: none; }
 .guide-card > p, .guide-card > ol, .guide-card > dl { max-width: 72ch; }
+
+/* Multi-step taper: one card per step */
+.dose-list-rows { gap: 0; }
+.dl-step {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.dl-step.is-selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.dl-step-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-soft);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.dl-step-badge {
+  background: var(--accent-tint);
+  color: var(--accent-dark);
+  border-radius: 4px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dl-step .dl-dates { font-size: 0.86rem; color: var(--muted); }
+.dl-mode-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.dl-mode {
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+.dl-mode + .dl-mode { border-left: 1px solid var(--border-strong); }
+.dl-mode[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.dl-mode:focus-visible { outline: none; box-shadow: var(--focus); position: relative; }
+.dl-step .dl-remove { width: 2rem; height: 2rem; font-size: 1.1rem; }
+.dl-step-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.75rem;
+  padding: 0.75rem;
+}
+.group .dl-step label.dl-cell { margin: 0; display: block; }
+.dl-cell-dose { width: 9.5rem; }
+.dl-cell-days { width: 8.5rem; }
+.dl-word { font-size: 0.92rem; font-weight: 600; color: var(--muted); }
+.dl-step .dl-label { display: none; }
+.dl-week { display: none; }
+.dl-change {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0 0.35rem 1.1rem;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.dl-change::before { content: ""; width: 2px; height: 1.4rem; background: var(--border-strong); }
+.dl-change[hidden] { display: flex; }
+.dl-change[hidden] .dl-change-text { visibility: hidden; }
+.dl-step.is-grouped { border-left: 3px solid var(--accent-tint); padding-left: 0; }
+.dl-step.is-editing { border-left-color: var(--warning-border); }
+.dose-list-rows .dose-list-group { margin: 0.35rem 0; }
+#dose-list-add { margin-top: 0.75rem; }
+.advanced-preview-day.is-step-highlight { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
+@media (max-width: 640px) {
+  .dl-step-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "badge dates remove" "mode mode mode"; padding: 0.5rem 0.6rem; }
+  .dl-step-badge { grid-area: badge; }
+  .dl-step .dl-dates { grid-area: dates; }
+  .dl-step .dl-remove { grid-area: remove; }
+  .dl-mode-toggle { grid-area: mode; margin-left: 0; justify-self: start; }
+  .dl-step-body { padding: 0.65rem 0.6rem; gap: 0.5rem; }
+  .dl-cell-dose, .dl-cell-days { width: calc(50% - 1.6rem); min-width: 7rem; flex: 1 1 7rem; }
+  .dl-word { font-size: 0.85rem; }
+  .dl-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; padding: 0 0.6rem 0.65rem; }
+  .dl-week:empty { display: none; }
+  .dl-week span { background: var(--accent-tint); color: var(--accent-dark); border-radius: 4px; text-align: center; font-size: 0.78rem; font-weight: 700; padding: 0.2rem 0; }
+  .dl-week span.is-alt { background: var(--surface-soft); color: var(--text); }
+  .dl-week small { display: block; font-size: 0.68rem; font-weight: 500; color: var(--muted); }
+}

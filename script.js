@@ -476,7 +476,8 @@ const ConfigCode = {
     const fieldValues = ConfigCode.trimTrailingEmpty(
       ConfigCode.fieldOrder.map((key) => ConfigCode.encodePart(state.form?.[key] ?? ""))
     );
-    const segmentText = ConfigCode.serializeSegments(state.customSegments);
+    const alternates = String(state.customAlternates || "");
+    const segmentText = ConfigCode.serializeSegments(state.customSegments) + (alternates ? "!" + ConfigCode.encodePart(alternates) : "");
     return [ConfigCode.prefix + flags, ...fieldValues, segmentText].join("|");
   },
 
@@ -495,7 +496,11 @@ const ConfigCode = {
     const [prefixAndFlags, ...rest] = parts;
     const flags = prefixAndFlags.slice(ConfigCode.prefix.length);
     const parsedFlags = ConfigCode.parseFlags(flags);
-    const segmentText = rest.length > ConfigCode.fieldOrder.length ? rest.pop() : "";
+    // The dose-list part is always last. Empty trailing fields are trimmed from codes, so it can sit
+    // before the end of fieldOrder: recognise it by its separators (field values are URL-encoded).
+    const last = rest[rest.length - 1] ?? "";
+    const hasSegmentPart = rest.length > ConfigCode.fieldOrder.length || /[,~!]/.test(last);
+    const [segmentText = "", alternatesText = ""] = (hasSegmentPart ? rest.pop() : "").split("!");
     const formValues = {};
 
     ConfigCode.fieldOrder.forEach((key, index) => {
@@ -515,6 +520,7 @@ const ConfigCode = {
         allowPartialTablets: parsedFlags.allowPartialTablets,
       },
       customSegments: ConfigCode.deserializeSegments(segmentText),
+      customAlternates: ConfigCode.decodePart(alternatesText),
     };
   },
 
@@ -580,6 +586,7 @@ const ConfigCode = {
         tabletStrengthC: DOMRefs.form.tabletStrengthC.value,
       },
       customSegments,
+      customAlternates: Alternates.field()?.value || "",
     };
   },
 
@@ -595,6 +602,7 @@ const ConfigCode = {
         ...(state.form || {}),
       },
       customSegments: Array.isArray(state.customSegments) ? state.customSegments : [],
+      customAlternates: Alternates.serialize(Alternates.parse(state.customAlternates || "")),
     };
   },
 };
@@ -870,6 +878,63 @@ const Validation = {
   },
 };
 
+// Alternating doses: a dose-list line can alternate day by day between its dose and a second dose
+// ("200 mg alternating with 150 mg daily"). Stored in a hidden field as "line:dose" pairs, where
+// line 0 is the starting dose and each later line is one repeat of a custom segment.
+const Alternates = {
+  field() {
+    return document.getElementById("custom-alternates");
+  },
+
+  parse(text = "") {
+    const map = new Map();
+    String(text || "").split(",").forEach((part) => {
+      const [lineText, doseText] = part.split(":");
+      const line = Number.parseInt(lineText, 10);
+      const dose = NumberUtils.parseOptionalNumber(doseText);
+      if (Number.isInteger(line) && line >= 0 && dose != null && dose > 0) map.set(line, dose);
+    });
+    return map;
+  },
+
+  serialize(map) {
+    return [...map].sort((a, b) => a[0] - b[0]).map(([line, dose]) => `${line}:${dose}`).join(",");
+  },
+
+  // Day ranges of the alternating lines, worked out from the segments the same way the dose list is.
+  spans(segments = [], map = new Map()) {
+    if (!map.size) return [];
+    const spans = [];
+    let day = 0;
+    let line = 0;
+    segments.forEach((segment, index) => {
+      if (index > 0 && (!segment || !(segment.repeats > 0))) return;
+      const repeats = index === 0 ? 1 : segment.repeats;
+      const days = segment?.daysPerStep > 0 ? segment.daysPerStep : 0;
+      for (let repeat = 0; repeat < repeats; repeat += 1) {
+        if (map.has(line) && days > 0) spans.push({ start: day, days, dose: map.get(line) });
+        day += days;
+        line += 1;
+      }
+    });
+    return spans;
+  },
+
+  read(segments) {
+    return Alternates.spans(segments, Alternates.parse(Alternates.field()?.value || ""));
+  },
+
+  // The line's own dose on its 1st, 3rd, 5th… day; the alternate dose on its 2nd, 4th, 6th… day.
+  doseOn(dayIndex, inputs, dose) {
+    for (const span of inputs.customAlternates || []) {
+      if (dayIndex >= span.start && dayIndex < span.start + span.days) {
+        return (dayIndex - span.start) % 2 === 1 ? span.dose : dose;
+      }
+    }
+    return dose;
+  },
+};
+
 const Templates = {
   standardStepIndex(dayIndex, daysPerStep) {
     return Math.floor(dayIndex / daysPerStep);
@@ -936,7 +1001,7 @@ const Templates = {
       segmentStartDay += segment.daysPerStep * segment.repeats;
     }
 
-    return NumberUtils.clamp(dose, inputs.minDoseClamp, inputs.maxDoseClamp);
+    return NumberUtils.clamp(Alternates.doseOn(dayIndex, inputs, dose), inputs.minDoseClamp, inputs.maxDoseClamp);
   },
 
   activeCustomSegment(dayIndex, customSegments) {
@@ -1524,7 +1589,7 @@ const GuidedReview = {
       });
     } else {
       add("p", "Standard taper: " + Math.abs(inputs.doseChangePerStep) + (inputs.dosageForm==="solution"?" "+inputs.solutionUnit:" mg") + (inputs.doseChangePerStep>0?" increase":" reduction") + " every " + inputs.daysPerStep + " day(s), for " + inputs.totalSteps + " step(s).");
-      if (!inputs.doseOnly) add("p", "The standard taper uses the available strengths throughout. Use a multi-phase taper for different strength choices by phase.");
+      if (!inputs.doseOnly) add("p", "The standard taper uses the available strengths throughout. Use a multi-step taper for different strength choices by step.");
     }
     const totals=add("p","");totals.id="review-totals";totals.setAttribute("role","status");
     GuidedReview.updateTotals(root);
@@ -1725,6 +1790,7 @@ const InputFactory = {
       ...baseInputs,
       doseOnly: baseInputs.dosageForm !== "solution" && [baseInputs.tabletStrengthA,baseInputs.tabletStrengthB,baseInputs.tabletStrengthC].every(value=>value==null),
       customSegments,
+      customAlternates: Alternates.read(customSegments),
       strengths,
     };
 
@@ -1842,7 +1908,7 @@ const DOMBuilders = {
     const doseLine = hasVisibleDose ? Formatters.dose(cell.scheduleRow.doseMg) : "";
 
     return `
-      <article class="${classes.join(" ")}">
+      <article class="${classes.join(" ")}" data-date="${cell.date.getFullYear()}-${String(cell.date.getMonth() + 1).padStart(2, "0")}-${String(cell.date.getDate()).padStart(2, "0")}">
         <div class="advanced-preview-date">${cell.date.getDate()}</div>
         <div class="advanced-preview-dose">${Html.escape(doseLine)}</div>
       </article>
@@ -2847,7 +2913,8 @@ const UISetup = {
   buildAdvancedPreviewInputs() {
     const taperStartDate = InputFactory.parseDate(DOMRefs.form.taperStartDate.value);
     const startingDose = NumberUtils.parseOptionalNumber(DOMRefs.form.startingDose.value);
-    const customSegments = InputFactory.readCustomSegments([]).filter(Boolean);
+    const allSegments = InputFactory.readCustomSegments([]);
+    const customSegments = allSegments.filter(Boolean);
 
     if (!taperStartDate || startingDose == null || customSegments.length === 0) {
       return null;
@@ -2857,6 +2924,7 @@ const UISetup = {
       taperStartDate,
       startingDose,
       customSegments,
+      customAlternates: Alternates.read(allSegments),
       useCustomOverride: true,
       minDoseClamp: Number(APP_CONFIG.defaults.taper.minDoseClamp),
       maxDoseClamp: Number(APP_CONFIG.defaults.taper.maxDoseClamp),
@@ -3418,7 +3486,18 @@ const DoseList = {
       if (edit) this.editGroup(Number(edit.dataset.groupEdit));
       const drop = event.target.closest("[data-group-remove]");
       if (drop) this.removeGroup(Number(drop.dataset.groupRemove));
+      const altAdd = event.target.closest("[data-dl-alt-add]");
+      if (altAdd) this.toggleAlternate(Number(altAdd.dataset.dlAltAdd), true);
+      const altRemove = event.target.closest("[data-dl-alt-remove]");
+      if (altRemove) this.toggleAlternate(Number(altRemove.dataset.dlAltRemove), false);
     });
+    // Selecting a step (click or focus) highlights its days in the Calendar Review.
+    const select = (event) => {
+      const line = event.target.closest?.("[data-line]");
+      if (line) this.selectStep(Number(line.dataset.line));
+    };
+    this.rowsEl.addEventListener("focusin", select);
+    this.rowsEl.addEventListener("click", select);
     this.rowsEl.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
@@ -3457,8 +3536,10 @@ const DoseList = {
     const startText = DOMRefs.form.startingDose.value.trim();
     const start = NumberUtils.parseOptionalNumber(startText);
     const segments = InputFactory.readCustomSegments([]);
+    const alternates = Alternates.parse(Alternates.field()?.value || "");
+    const withAlt = (line, index) => (alternates.has(index) ? { ...line, alt: String(alternates.get(index)) } : line);
     const baseline = segments[0];
-    const lines = [{ dose: startText, days: baseline ? String(baseline.daysPerStep || "") : "" }];
+    const lines = [withAlt({ dose: startText, days: baseline ? String(baseline.daysPerStep || "") : "" }, 0)];
     if (start == null) return lines;
     let dose = start;
     for (const segment of segments.slice(1)) {
@@ -3466,7 +3547,7 @@ const DoseList = {
       for (let repeat = 0; repeat < segment.repeats; repeat += 1) {
         dose = this.round(dose + segment.doseChange);
         if (dose <= 0) return lines;
-        lines.push({ dose: String(dose), days: String(segment.daysPerStep || "") });
+        lines.push(withAlt({ dose: String(dose), days: String(segment.daysPerStep || "") }, lines.length));
         if (lines.length >= this.maxLines) return lines;
       }
     }
@@ -3502,9 +3583,21 @@ const DoseList = {
     );
   },
 
+  // Lines with a second dose, as "line:dose" pairs for the hidden field.
+  alternatesText() {
+    const map = new Map();
+    this.rows.forEach((line, index) => {
+      const alt = NumberUtils.parseOptionalNumber(line.alt);
+      if (line.alt != null && alt != null && alt > 0) map.set(index, alt);
+    });
+    return Alternates.serialize(map);
+  },
+
   write() {
     this.writing = true;
     try {
+      const altField = Alternates.field();
+      if (altField) altField.value = this.alternatesText();
       const first = this.rows[0]?.dose ?? "";
       if (DOMRefs.form.startingDose.value !== first) {
         DOMRefs.form.startingDose.value = first;
@@ -3524,7 +3617,8 @@ const DoseList = {
     const next = this.fromSegments();
     const same = (a, b) => NumberUtils.parseOptionalNumber(a) === NumberUtils.parseOptionalNumber(b);
     const complete = this.rows.filter((line, index) => index === 0 || (line.dose !== "" && line.days !== ""));
-    const unchanged = complete.length === next.length && next.every((line, index) => same(line.dose, complete[index].dose) && same(line.days, complete[index].days));
+    const sameAlt = (a, b) => (a.alt == null || a.alt === "" ? null : NumberUtils.parseOptionalNumber(a.alt)) === (b.alt == null || b.alt === "" ? null : NumberUtils.parseOptionalNumber(b.alt));
+    const unchanged = complete.length === next.length && next.every((line, index) => same(line.dose, complete[index].dose) && same(line.days, complete[index].days) && sameAlt(line, complete[index]));
     if (unchanged) return; // nothing really changed: keep blank lines and pattern groups as they are
     this.rows = next;
     this.groups.clear();
@@ -3575,13 +3669,13 @@ const DoseList = {
     const apply = document.getElementById("qf-apply");
     const cancel = document.getElementById("qf-cancel");
     const summary = document.querySelector("#dose-list-quickfill > summary");
-    if (apply) apply.textContent = editing ? "Update these doses" : "Add these doses";
+    if (apply) apply.textContent = editing ? "Update these steps" : "Add these steps";
     if (cancel) cancel.hidden = !editing;
     if (summary) summary.textContent = editing ? "Edit pattern" : "Quick fill from a pattern";
     const help = document.getElementById("qf-help");
     if (help) help.textContent = editing
-      ? "Change the pattern and its doses are rewritten. Patterns after it continue from its last dose."
-      : "Adds doses after the last line. Example: reduce by 10 mg every 7 days until 20 mg.";
+      ? "Change the pattern and its steps are rewritten. Patterns after it continue from its last dose."
+      : "Adds steps after the last one. Example: reduce by 10 mg every 7 days until 20 mg.";
   },
 
   removeGroup(id) {
@@ -3595,7 +3689,7 @@ const DoseList = {
     this.render();
     this.write();
     const base = this.rows[start - 1]?.dose;
-    document.getElementById("qf-status").textContent = `Removed ${end - start + 1} dose${end === start ? "" : "s"}.` +
+    document.getElementById("qf-status").textContent = `Removed ${end - start + 1} step${end === start ? "" : "s"}.` +
       (followed.length && base ? ` The next pattern now continues from ${base} ${this.unit()}.` : "");
   },
 
@@ -3649,11 +3743,22 @@ const DoseList = {
     const field = event.target.dataset.dlField;
     if (!field || !this.rows[index]) return;
     this.rows[index][field] = event.target.value.trim();
+
     if (this.rows[index].group != null) {
       this.detachGroup(this.rows[index].group);
       this.renderGroupHeads();
     }
     this.write();
+  },
+
+  toggleAlternate(index, on) {
+    const line = this.rows[index];
+    if (!line) return;
+    this.detachGroup(line.group);
+    if (on) line.alt = line.alt ?? ""; else delete line.alt;
+    this.render();
+    this.write();
+    if (on) this.rowsEl.querySelector(`[data-line="${index}"] [data-dl-field="alt"]`)?.focus();
   },
 
   addLine(focus) {
@@ -3704,8 +3809,8 @@ const DoseList = {
 
     if (added.length === 0) {
       status.textContent = editing
-        ? "That pattern doesn't produce any doses. Change it, or use Remove on the group."
-        : "That pattern doesn't add any doses after the last line.";
+        ? "That pattern doesn't produce any steps. Change it, or use Remove on the group."
+        : "That pattern doesn't add any steps after the last one.";
       return;
     }
     const id = editing ? this.editingGroup : this.nextGroup++;
@@ -3720,8 +3825,8 @@ const DoseList = {
     const range = `${added[0].dose} to ${added[added.length - 1].dose} ${unit}`;
     const followNote = followed.length ? ` The pattern${followed.length === 1 ? "" : "s"} after it now continue${followed.length === 1 ? "s" : ""} from ${added[added.length - 1].dose} ${unit}.` : "";
     status.textContent = editing
-      ? `Updated the pattern: now ${added.length} dose${added.length === 1 ? "" : "s"}, ${range}.${followNote}`
-      : `Added ${added.length} dose${added.length === 1 ? "" : "s"}: ${range}. Use Edit pattern above them to change it later.`;
+      ? `Updated the pattern: now ${added.length} step${added.length === 1 ? "" : "s"}, ${range}.${followNote}`
+      : `Added ${added.length} step${added.length === 1 ? "" : "s"}: ${range}. Use Edit pattern above them to change it later.`;
   },
 
   dateRange(offset, days) {
@@ -3736,15 +3841,97 @@ const DoseList = {
     return `${fmt(from, true)} – ${fmt(to, to.getMonth() !== from.getMonth())}`;
   },
 
+  // Day offset and length of each line.
+  spans() {
+    let offset = 0;
+    return this.rows.map((line) => {
+      const days = NumberUtils.parseOptionalInteger(line.days) || 0;
+      const span = { offset, days };
+      offset += days;
+      return span;
+    });
+  },
+
+  isAlternating(line) {
+    const alt = NumberUtils.parseOptionalNumber(line?.alt);
+    return line?.alt != null && alt != null && alt > 0;
+  },
+
+  // "then reduce by 50 mg", "then 150 mg daily", "then 150 mg alternating with 100 mg".
+  changeText(previous, line, unit) {
+    const before = NumberUtils.parseOptionalNumber(previous?.dose);
+    const dose = NumberUtils.parseOptionalNumber(line?.dose);
+    if (before == null || dose == null) return "";
+    if (this.isAlternating(line)) return `then ${dose} ${unit} alternating with ${NumberUtils.parseOptionalNumber(line.alt)} ${unit}`;
+    const diff = this.round(dose - before);
+    if (this.isAlternating(previous) || diff === 0) return `then ${dose} ${unit} daily`;
+    return `then ${diff < 0 ? "reduce" : "increase"} by ${Math.abs(diff)} ${unit}`;
+  },
+
+  // First seven days of an alternating step with their weekdays (shown on small screens, where the calendar is hidden).
+  weekMarkup(line, span, unit) {
+    const startValue = DOMRefs.form.taperStartDate.value;
+    const dose = NumberUtils.parseOptionalNumber(line.dose);
+    // Only alternating steps need it: a daily step's week is one number repeated.
+    if (!startValue || dose == null || !span.days || !this.isAlternating(line)) return "";
+    const start = new Date(`${startValue}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return "";
+    const alt = NumberUtils.parseOptionalNumber(line.alt);
+    const cells = [];
+    for (let day = 0; day < Math.min(7, span.days); day += 1) {
+      const date = new Date(start); date.setDate(date.getDate() + span.offset + day);
+      const value = alt != null && day % 2 === 1 ? alt : dose;
+      cells.push(`<span class="${alt != null && day % 2 === 1 ? "is-alt" : ""}"><small>${date.toLocaleDateString("en-CA", { weekday: "short" })}</small>${Html.escape(String(value))}</span>`);
+    }
+    return cells.join("");
+  },
+
   renderDates() {
     if (!this.rowsEl) return;
-    let offset = 0;
+    const unit = this.unit();
+    const spans = this.spans();
     this.rows.forEach((line, index) => {
-      const days = NumberUtils.parseOptionalInteger(line.days);
-      const target = this.rowsEl.querySelector(`[data-line="${index}"] .dl-dates`);
-      if (target) target.textContent = days ? this.dateRange(offset, days) : "";
-      offset += days || 0;
+      const item = this.rowsEl.querySelector(`[data-line="${index}"]`);
+      if (!item) return;
+      const target = item.querySelector(".dl-dates");
+      const { offset, days } = spans[index];
+      if (target) target.textContent = days ? `${this.dateRange(offset, days)} · ${days} day${days === 1 ? "" : "s"}` : "";
+      const week = item.querySelector(".dl-week");
+      if (week) week.innerHTML = this.weekMarkup(line, spans[index], unit);
+      const change = this.rowsEl.querySelector(`[data-change="${index}"]`);
+      if (change) {
+        const text = this.changeText(this.rows[index - 1], line, unit);
+        change.querySelector(".dl-change-text").textContent = text;
+        change.hidden = !text;
+      }
     });
+    this.applyHighlight();
+  },
+
+  selectStep(index) {
+    if (this.selected === index) return;
+    this.selected = index;
+    this.rowsEl.querySelectorAll(".dl-step").forEach((item) => item.classList.toggle("is-selected", Number(item.dataset.line) === index));
+    this.applyHighlight();
+  },
+
+  // Highlight the selected step's days in the Calendar Review.
+  applyHighlight() {
+    const preview = DOMRefs.advancedCalendarPreview;
+    if (!preview) return;
+    preview.querySelectorAll(".is-step-highlight").forEach((cell) => cell.classList.remove("is-step-highlight"));
+    const index = this.selected;
+    const startValue = DOMRefs.form.taperStartDate.value;
+    if (index == null || !this.rows[index] || !startValue) return;
+    const { offset, days } = this.spans()[index];
+    if (!days) return;
+    const start = new Date(`${startValue}T00:00:00`);
+    if (Number.isNaN(start.getTime())) return;
+    const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    for (let day = 0; day < days; day += 1) {
+      const date = new Date(start); date.setDate(date.getDate() + offset + day);
+      preview.querySelector(`[data-date="${iso(date)}"]`)?.classList.add("is-step-highlight");
+    }
   },
 
   groupHeadMarkup(line, index) {
@@ -3755,7 +3942,7 @@ const DoseList = {
     const editing = this.editingGroup === line.group;
     return `
         <li class="dose-list-group${editing ? " is-editing" : ""}" data-group="${line.group}">
-          <span class="dl-group-text"><strong>${Html.escape(this.describePattern(pattern))}</strong> · ${count} dose${count === 1 ? "" : "s"}${editing ? " · editing below" : ""}</span>
+          <span class="dl-group-text"><strong>${Html.escape(this.describePattern(pattern))}</strong> · ${count} step${count === 1 ? "" : "s"}${editing ? " · editing below" : ""}</span>
           <span class="dl-group-actions">
             <button type="button" class="link-button" data-group-edit="${line.group}">Edit pattern</button>
             <button type="button" class="link-button dl-group-remove" data-group-remove="${line.group}">Remove</button>
@@ -3768,7 +3955,7 @@ const DoseList = {
     this.rowsEl.querySelectorAll(".dose-list-group").forEach((head) => {
       if (!this.groups.has(Number(head.dataset.group))) head.remove();
     });
-    this.rowsEl.querySelectorAll(".dose-list-row.is-grouped").forEach((row) => {
+    this.rowsEl.querySelectorAll(".dl-step.is-grouped").forEach((row) => {
       if (this.rows[Number(row.dataset.line)]?.group == null) row.classList.remove("is-grouped", "is-editing");
     });
   },
@@ -3777,24 +3964,75 @@ const DoseList = {
     if (!this.rowsEl) return;
     const unit = this.unit();
     document.querySelectorAll(".dl-unit").forEach((el) => { el.textContent = unit; });
+    if (this.selected != null && this.selected >= this.rows.length) this.selected = null;
     this.rowsEl.innerHTML = this.rows
-      .map((line, index) => `${this.groupHeadMarkup(line, index)}
-        <li class="dose-list-row${line.group != null ? " is-grouped" : ""}${line.group != null && line.group === this.editingGroup ? " is-editing" : ""}" data-line="${index}">
-          <label class="dl-cell"><span class="dl-label">${index === 0 ? "Starting dose" : `Dose ${index + 1}`}</span>
-            <span class="dl-input"><input data-dl-field="dose" type="number" min="0" step="any" inputmode="decimal" value="${Html.escape(line.dose)}" aria-label="${index === 0 ? "Starting daily dose" : `Daily dose, line ${index + 1}`} (${unit})"><span>${unit}</span></span>
-          </label>
-          <label class="dl-cell"><span class="dl-label">For</span>
-            <span class="dl-input"><input data-dl-field="days" type="number" min="1" step="1" inputmode="numeric" value="${Html.escape(line.days)}" aria-label="Number of days, line ${index + 1}"><span>days</span></span>
-          </label>
-          <span class="dl-dates"></span>
-          <button type="button" class="dl-remove" data-dl-remove="${index}" aria-label="Remove line ${index + 1}" ${this.rows.length === 1 ? "disabled" : ""}>×</button>
-        </li>`)
+      .map((line, index) => {
+        const step = index + 1;
+        const alternating = line.alt != null;
+        const classes = ["dl-step"];
+        if (line.group != null) classes.push("is-grouped");
+        if (line.group != null && line.group === this.editingGroup) classes.push("is-editing");
+        if (this.selected === index) classes.push("is-selected");
+        return `${index > 0 ? `<li class="dl-change" data-change="${index}" aria-hidden="true"><span class="dl-change-text"></span></li>` : ""}${this.groupHeadMarkup(line, index)}
+        <li class="${classes.join(" ")}" data-line="${index}">
+          <div class="dl-step-head">
+            <span class="dl-step-badge">Step ${step}</span>
+            <span class="dl-dates"></span>
+            <span class="dl-mode-toggle" role="group" aria-label="Dose pattern, step ${step}">
+              <button type="button" class="dl-mode" data-dl-alt-remove="${index}" aria-pressed="${!alternating}">Daily</button>
+              <button type="button" class="dl-mode" data-dl-alt-add="${index}" aria-pressed="${alternating}">Alternating</button>
+            </span>
+            <button type="button" class="dl-remove" data-dl-remove="${index}" aria-label="Remove step ${step}" ${this.rows.length === 1 ? "disabled" : ""}>×</button>
+          </div>
+          <div class="dl-step-body">
+            <label class="dl-cell dl-cell-dose"><span class="dl-label">${index === 0 ? "Starting dose" : "Dose"}</span>
+              <span class="dl-input"><input data-dl-field="dose" type="number" min="0" step="any" inputmode="decimal" value="${Html.escape(line.dose)}" aria-label="${index === 0 ? "Starting dose" : `Dose, step ${step}`} (${unit})"><span>${unit}</span></span>
+            </label>
+            ${alternating
+              ? `<span class="dl-word">alternating with</span>
+            <label class="dl-cell dl-cell-dose"><span class="dl-label">Second dose</span>
+              <span class="dl-input"><input data-dl-field="alt" type="number" min="0" step="any" inputmode="decimal" value="${Html.escape(line.alt)}" aria-label="Alternating dose, step ${step} (${unit})"><span>${unit}</span></span>
+            </label>`
+              : `<span class="dl-word">daily</span>`}
+            <span class="dl-word">for</span>
+            <label class="dl-cell dl-cell-days"><span class="dl-label">Days</span>
+              <span class="dl-input"><input data-dl-field="days" type="number" min="1" step="1" inputmode="numeric" value="${Html.escape(line.days)}" aria-label="Number of days, step ${step}"><span>days</span></span>
+            </label>
+          </div>
+          <div class="dl-week" aria-hidden="true"></div>
+        </li>`;
+      })
       .join("");
     this.renderDates();
   },
 };
 
 DoseList.init();
+
+// Loading defaults, an example or a reset clears alternating doses; a saved code brings its own back.
+{
+  const applyDefaults = UISetup.applyFormDefaults;
+  UISetup.applyFormDefaults = function (...args) {
+    const field = Alternates.field();
+    if (field) field.value = "";
+    return applyDefaults.apply(this, args);
+  };
+  const syncPreview = UISetup.syncAdvancedCalendarPreview;
+  UISetup.syncAdvancedCalendarPreview = function (...args) {
+    const result = syncPreview.apply(this, args);
+    DoseList.applyHighlight();
+    return result;
+  };
+  const applyImported = UISetup.applyImportedConfiguration;
+  UISetup.applyImportedConfiguration = function (state, ...rest) {
+    const result = applyImported.call(this, state, ...rest);
+    const field = Alternates.field();
+    if (field) field.value = Alternates.serialize(Alternates.parse(state?.customAlternates || ""));
+    DoseList.refresh();
+    UISetup.syncAdvancedCalendarPreview();
+    return result;
+  };
+}
 
 // Evidence slideshow beside the guided setup: advances every 10 s. Any interaction (arrows, dots,
 // arrow keys, reference links) holds it on the current slide for 5 minutes, then it resumes.
