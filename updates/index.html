@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>What's new | CalendRx</title>
+  <meta name="description" content="Update log for CalendRx: new features and changes to the medication taper calendar and pharmacy tools.">
+  <link rel="canonical" href="https://calendrx.ca/updates/">
+  <link rel="icon" href="/website-icon.png" type="image/png">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .updates-log { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+    .updates-entry { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 1.25rem; padding: 1.25rem 0; border-top: 1px solid var(--border); }
+    .updates-entry:first-child { border-top: 0; padding-top: 0.25rem; }
+    .updates-date { font-weight: 700; color: var(--accent-dark); font-variant-numeric: tabular-nums; }
+    .updates-entry h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+    .updates-entry ul { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.35rem; line-height: 1.55; }
+    .updates-tag { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; margin-left: 0.4rem; vertical-align: 2px; background: var(--accent-tint); color: var(--accent-dark); }
+    @media (max-width: 640px) { .updates-entry { grid-template-columns: 1fr; gap: 0.4rem; } }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <nav class="site-nav" aria-label="Primary"><div class="site-nav-inner">
+      <a href="/" class="site-brand" aria-label="CalendRx home"><img src="/website-icon.png" alt="" width="30" height="30"><span>CalendRx</span></a>
+      <a href="/" class="site-nav-link">Taper Planner</a>
+      <a href="/tools/" class="site-nav-link">Other Pharmacy Tools</a>
+      <a href="/updates/" class="site-nav-link is-current" aria-current="page">What's new</a>
+    </div></nav>
+    <main>
+      <section class="hero tools-hero">
+        <div class="hero-brand-copy">
+          <p class="section-kicker">Update log</p>
+          <h1>What's new in CalendRx</h1>
+          <p class="hero-copy">Changes to the taper calendar and pharmacy tools, newest first. If something you rely on works differently, check here.</p>
+        </div>
+      </section>
+      <section class="card" aria-label="Updates">
+        <ol class="updates-log">
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-12-12">December 12, 2026</time>
+            <div>
+              <h3>Clearer multi-step tapers <span class="updates-tag">Taper planner</span></h3>
+              <ul>
+                <li>Each step now has its own card with its dates and number of days, and a line between steps says what changes ("then reduce by 50 mg", "then 150 mg daily").</li>
+                <li>A <strong>Daily / Alternating</strong> switch on each step sets up alternating doses.</li>
+                <li>Click a step to highlight its days in the Calendar Review. On phones, alternating steps show their first week.</li>
+                <li>"Multi-phase" is now called "multi-step".</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-12-11">December 11, 2026</time>
+            <div>
+              <h3>Alternating doses <span class="updates-tag">Taper planner</span></h3>
+              <ul>
+                <li>In a multi-step taper, any step can now alternate day by day with a second dose, for example "200 mg alternating with 150 mg daily for 14 days". Use the <strong>Alternating</strong> switch on the step.</li>
+                <li>The calendar, tablet counts and saved configuration codes include the alternating doses.</li>
+                <li>Fixed: a saved configuration code for a multi-phase taper with only one tablet strength now reloads its dose list.</li>
+                <li>Added this update log.</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-12-10">December 10, 2026</time>
+            <div>
+              <h3>Drug plan billing reference <span class="updates-tag">New tool</span></h3>
+              <ul>
+                <li>New <a href="/tools/insurance/">drug plan billing reference</a>: carrier IDs, pharmacy help lines and card layouts for Canadian drug plans, with the source and date for each plan.</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-12-03">December 3, 2026</time>
+            <div>
+              <h3>How it works <span class="updates-tag">Taper planner</span></h3>
+              <ul>
+                <li>Added a short guide and common questions under the taper planner.</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-11-26">November 26, 2026</time>
+            <div>
+              <h3>Easier tag filters <span class="updates-tag">Sig list</span></h3>
+              <ul>
+                <li>Filter by several tags at once. The full tag list now sits in a searchable panel instead of crowding the page.</li>
+                <li>Shortcuts for specific products are tagged by drug (for example Ozempic, Wegovy, Mounjaro and Zepbound, Shingrix).</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-10-27">October 27, 2026</time>
+            <div>
+              <h3>Clearer taper length <span class="updates-tag">Taper planner</span></h3>
+              <ul>
+                <li>Choose how a simple taper ends: at zero, at a set dose, or after a number of dose changes.</li>
+                <li>The guided setup shows research on why taper calendars help, with references.</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-10-23">October 23, 2026</time>
+            <div>
+              <h3>Dose list for multi-phase tapers <span class="updates-tag">Taper planner</span></h3>
+              <ul>
+                <li>Multi-phase tapers are entered as a list: each daily dose and how many days it lasts, the way prescriptions are written.</li>
+                <li>Quick fill adds a run of doses from a pattern, and the pattern can be edited after it's added.</li>
+                <li>The simple taper is now the default.</li>
+                <li>Safety: a dose that can't be made exactly with the chosen tablet strengths is flagged and no longer shows a tablet count.</li>
+                <li>Sig list: select several shortcuts to tag, favourite, copy or remove them together.</li>
+              </ul>
+            </div>
+          </li>
+          <li class="updates-entry">
+            <time class="updates-date" datetime="2026-10-22">October 22, 2026</time>
+            <div>
+              <h3>New look</h3>
+              <ul>
+                <li>A cleaner blue design to match the logo, with the Figtree font.</li>
+                <li>The starting dose question now sits with the starting dose.</li>
+              </ul>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
