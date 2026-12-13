@@ -4925,3 +4925,85 @@ body.guided-preview-active .layout-compare--full { display: none; }
   .dl-week span.is-alt { background: var(--surface-soft); color: var(--text); }
   .dl-week small { display: block; font-size: 0.68rem; font-weight: 500; color: var(--muted); }
 }
+
+/* Show the math */
+.math-proof-details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.math-proof-details > summary::-webkit-details-marker { display: none; }
+.math-proof-details > summary::after { content: "Show"; font-weight: 700; color: var(--accent); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 0.4rem 0.9rem; font-size: 0.9rem; white-space: nowrap; }
+.math-proof-details[open] > summary::after { content: "Hide"; }
+.math-proof-heading { display: grid; gap: 0.15rem; }
+.math-proof-title { font-size: 1.35rem; font-weight: 700; }
+.math-proof-lead { color: var(--muted); font-size: 0.95rem; }
+.math-proof-body { margin-top: 1rem; }
+.math-sub { color: var(--muted); margin: 0 0 0.9rem; font-size: 0.92rem; }
+.math-dispense { display: grid; gap: 0.15rem; background: var(--accent-tint); color: var(--accent-dark); border-radius: var(--radius-sm); padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+.math-dispense > span { font-size: 0.85rem; font-weight: 600; }
+.math-dispense strong { font-size: 1.1rem; }
+.math-dispense small { font-size: 0.85rem; }
+.math-check { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; margin-bottom: 0.75rem; }
+.math-check table, .math-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.92rem; }
+.math-check th, .math-check td, .math-table th, .math-table td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.math-check th, .math-table th { font-size: 0.8rem; color: var(--muted); font-weight: 700; border-bottom-color: var(--border-strong); vertical-align: bottom; }
+.math-check .num, .math-table .num { text-align: right; }
+.math-ok { color: #2f6b2f; font-weight: 700; margin: 0.5rem 0 0; }
+.math-bad { color: var(--danger); font-weight: 700; margin: 0.5rem 0 0; }
+.math-warn { background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; margin: 0 0 0.75rem; }
+.math-note { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.6rem; }
+.math-steps { border-top: 1px solid var(--border); }
+.math-step { border-bottom: 1px solid var(--border); }
+.math-step > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; gap: 0.6rem; align-items: baseline; padding: 0.7rem 0; }
+.math-step > summary::-webkit-details-marker { display: none; }
+.math-step > summary::before { content: "▸"; color: var(--muted); }
+.math-step[open] > summary::before { content: "▾"; }
+.math-step-rx { font-weight: 600; line-height: 1.4; }
+.math-step-rx small { display: block; color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.math-step-sum { font-weight: 700; text-align: right; font-size: 0.92rem; }
+.math-step > :not(summary) { margin-left: 1.6rem; }
+.math-step .math-table-wrap { margin-bottom: 0.8rem; }
+.math-first { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.35rem; }
+.math-dates { display: block; color: var(--muted); font-size: 0.82rem; }
+.math-inexact { color: var(--warning-ink, #87520a); }
+.math-step-total td { font-weight: 700; border-bottom: 0; }
+.math-table-wrap { overflow-x: auto; }
+.math-overall { margin-top: 1rem; }
+.math-overall .math-step-total td { border-top: 1px solid var(--border-strong); }
+@media (max-width: 640px) {
+  .math-proof-details > summary { align-items: flex-start; }
+  .math-step > :not(summary) { margin-left: 0; }
+  .math-table { font-size: 0.85rem; }
+  .math-check th, .math-check td, .math-table th, .math-table td { padding: 0.35rem 0.3rem; }
+}
+
+.dl-step.is-invalid { border-color: var(--danger); }
+.dl-step.is-invalid [data-dl-field="days"] { border-color: var(--danger); }
+.dl-step-error { margin: -0.25rem 0.75rem 0.7rem; color: var(--danger); font-size: 0.88rem; font-weight: 600; }
+
+/* Steps over 90 days: confirm before the calendar preview */
+.dl-step-body { align-items: flex-end; }
+.dl-word { align-self: flex-end; min-height: 2.75rem; display: inline-flex; align-items: center; }
+.dl-days-wrap { display: inline-flex; flex-direction: column; align-items: stretch; gap: 0.3rem; }
+.dl-days-flag {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: #fbeceb;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dl-days-flag[hidden] { display: none; }
+.dl-days-flag::after { content: ""; position: absolute; left: 1rem; bottom: -6px; width: 10px; height: 10px; background: #fbeceb; border-right: 1px solid var(--danger); border-bottom: 1px solid var(--danger); transform: rotate(45deg); }
+.dl-days-flag-ok { margin-left: auto; border: 1px solid var(--danger); background: #fff; color: var(--danger); border-radius: var(--radius-sm); padding: 0.1rem 0.55rem; font: inherit; font-size: 0.8rem; cursor: pointer; }
+.dl-days-flag-ok:hover, .dl-days-flag-ok:focus-visible { background: var(--danger); color: #fff; }
+.dl-step.is-long { border-color: var(--danger); }
+.dl-step.is-long [data-dl-field="days"] { border-color: var(--danger); box-shadow: 0 0 0 2px #fbeceb; }
+@media (max-width: 640px) {
+  .dl-days-wrap { flex: 1 1 7rem; min-width: 7rem; width: calc(50% - 1.6rem); }
+  .dl-days-wrap .dl-cell-days { width: 100%; flex: none; min-width: 0; }
+  .dl-days-flag { white-space: normal; }
+}

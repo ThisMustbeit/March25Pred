@@ -3486,6 +3486,8 @@ const DoseList = {
       if (edit) this.editGroup(Number(edit.dataset.groupEdit));
       const drop = event.target.closest("[data-group-remove]");
       if (drop) this.removeGroup(Number(drop.dataset.groupRemove));
+      const longOk = event.target.closest("[data-dl-long-ok]");
+      if (longOk) this.confirmLong(Number(longOk.dataset.dlLongOk));
       const altAdd = event.target.closest("[data-dl-alt-add]");
       if (altAdd) this.toggleAlternate(Number(altAdd.dataset.dlAltAdd), true);
       const altRemove = event.target.closest("[data-dl-alt-remove]");
@@ -3841,6 +3843,60 @@ const DoseList = {
     return `${fmt(from, true)} – ${fmt(to, to.getMonth() !== from.getMonth())}`;
   },
 
+  maxDays: 365,
+  // Steps longer than this ask for confirmation before the Calendar Review is drawn.
+  longDays: 90,
+
+  // A long step (over longDays, within maxDays) that hasn't been confirmed at its current length.
+  needsLongConfirm(line) {
+    const days = NumberUtils.parseOptionalInteger(String(line?.days ?? "").trim());
+    return days != null && days > this.longDays && days <= this.maxDays && line.longOk !== String(days);
+  },
+
+  confirmLong(index) {
+    const line = this.rows[index];
+    const days = NumberUtils.parseOptionalInteger(String(line?.days ?? "").trim());
+    if (!line || days == null) return;
+    line.longOk = String(days);
+    this.renderDates();
+    UISetup.syncAdvancedCalendarPreview();
+    this.rowsEl.querySelector(`[data-line="${index}"] [data-dl-field="days"]`)?.focus();
+  },
+  // The Calendar Review draws every month of the taper, so very long tapers aren't previewed.
+  maxPreviewDays: 731,
+
+  dayProblem(line) {
+    const text = String(line?.days ?? "").trim();
+    if (text === "") return "";
+    const days = NumberUtils.parseOptionalInteger(text);
+    if (days == null || days < 1) return "Enter at least 1 day.";
+    if (days > this.maxDays) return `A step can be at most ${this.maxDays} days. Check the number of days.`;
+    return "";
+  },
+
+  invalidSteps() {
+    return this.rows.map((line, index) => (this.dayProblem(line) ? index + 1 : null)).filter((step) => step != null);
+  },
+
+  // Why the Calendar Review can't be shown right now, or "".
+  previewProblem() {
+    const bad = this.invalidSteps();
+    if (bad.length) {
+      const list = bad.length === 1 ? `Step ${bad[0]} has` : `Steps ${bad.join(", ")} have`;
+      return `${list} more days than a step can have (${this.maxDays}). The calendar will show again once that's fixed.`;
+    }
+    const unconfirmed = this.rows.map((line, index) => (this.needsLongConfirm(line) ? index + 1 : null)).filter((step) => step != null);
+    if (unconfirmed.length) {
+      const list = unconfirmed.length === 1 ? `Step ${unconfirmed[0]} is` : `Steps ${unconfirmed.join(", ")} are`;
+      return `${list} longer than ${this.longDays} days. Confirm ${unconfirmed.length === 1 ? "it's" : "they're"} intentional above the days box to show the calendar.`;
+    }
+    const total = this.spans().reduce((sum, span) => sum + span.days, 0);
+    if (total > this.maxPreviewDays) {
+      return `This taper adds up to ${total} days, more than 2 years, so the calendar preview isn't shown. Check the number of days on each step.`;
+    }
+    return "";
+  },
+
   // Day offset and length of each line.
   spans() {
     let offset = 0;
@@ -3896,6 +3952,17 @@ const DoseList = {
       const target = item.querySelector(".dl-dates");
       const { offset, days } = spans[index];
       if (target) target.textContent = days ? `${this.dateRange(offset, days)} · ${days} day${days === 1 ? "" : "s"}` : "";
+      const problem = this.dayProblem(line);
+      const long = !problem && this.needsLongConfirm(line);
+      item.classList.toggle("is-invalid", Boolean(problem));
+      item.classList.toggle("is-long", long);
+      const flag = item.querySelector(".dl-days-flag");
+      if (flag) {
+        flag.hidden = !long;
+        if (long) flag.querySelector(".dl-days-flag-text").textContent = `Over ${this.longDays} days. Intentional?`;
+      }
+      const error = item.querySelector(".dl-step-error");
+      if (error) { error.textContent = problem; error.hidden = !problem; }
       const week = item.querySelector(".dl-week");
       if (week) week.innerHTML = this.weekMarkup(line, spans[index], unit);
       const change = this.rowsEl.querySelector(`[data-change="${index}"]`);
@@ -3995,10 +4062,17 @@ const DoseList = {
             </label>`
               : `<span class="dl-word">daily</span>`}
             <span class="dl-word">for</span>
+            <span class="dl-days-wrap">
+            <span class="dl-days-flag" hidden>
+              <span class="dl-days-flag-text"></span>
+              <button type="button" class="dl-days-flag-ok" data-dl-long-ok="${index}">Yes</button>
+            </span>
             <label class="dl-cell dl-cell-days"><span class="dl-label">Days</span>
-              <span class="dl-input"><input data-dl-field="days" type="number" min="1" step="1" inputmode="numeric" value="${Html.escape(line.days)}" aria-label="Number of days, step ${step}"><span>days</span></span>
+              <span class="dl-input"><input data-dl-field="days" type="number" min="1" max="${this.maxDays}" step="1" inputmode="numeric" value="${Html.escape(line.days)}" aria-label="Number of days, step ${step}" aria-describedby="dl-step-error-${index}"><span>days</span></span>
             </label>
+            </span>
           </div>
+          <p class="dl-step-error" id="dl-step-error-${index}" role="alert" hidden></p>
           <div class="dl-week" aria-hidden="true"></div>
         </li>`;
       })
@@ -4019,6 +4093,12 @@ DoseList.init();
   };
   const syncPreview = UISetup.syncAdvancedCalendarPreview;
   UISetup.syncAdvancedCalendarPreview = function (...args) {
+    const problem = DOMRefs.useCustomOverrideInput.value === "true" ? DoseList.previewProblem() : "";
+    if (problem && DOMRefs.advancedCalendarPreview) {
+      DOMRefs.advancedCalendarPreview.classList.remove("is-hidden");
+      UISetup.renderAdvancedCalendarPreviewPlaceholder(problem);
+      return undefined;
+    }
     const result = syncPreview.apply(this, args);
     DoseList.applyHighlight();
     return result;
@@ -4297,7 +4377,230 @@ TaperEnd.init();
 (() => {
   const original = DOMRenderer.renderValidationErrors;
   DOMRenderer.renderValidationErrors = function (errors, ...rest) {
-    const shown = document.body.classList.contains("taper-layout-1") ? errors.map((error) => TaperEnd.friendlyError(error)) : errors;
+    let shown = document.body.classList.contains("taper-layout-1") ? errors.map((error) => TaperEnd.friendlyError(error)) : errors;
+    // Custom "rows" are internal: name the step(s) in the dose list instead.
+    if (shown.some((error) => /^Custom row \d+ days per step must be between 1 and 365\.$/.test(error))) {
+      const steps = DoseList.invalidSteps();
+      const named = steps.length
+        ? `${steps.length === 1 ? `Step ${steps[0]}` : `Steps ${steps.join(", ")}`}: a step can be 1 to ${DoseList.maxDays} days.`
+        : `Each step can be 1 to ${DoseList.maxDays} days.`;
+      shown = [...new Set(shown.map((error) => (/^Custom row \d+ days per step must be between 1 and 365\.$/.test(error) ? named : error)))];
+    }
     return original.call(this, shown, ...rest);
   };
 })();
+
+// ---------------------------------------------------------------------------
+// Show the math: the tablet/capsule counts worked out step by step from the
+// taper as entered, then counted again day by day from the calendar rows. The
+// two counts come from different calculations, so if they ever disagree the
+// panel says so instead of showing a tick.
+// ---------------------------------------------------------------------------
+const MathProof = {
+  fraction(value) {
+    const rounded = Math.round(value * 1000) / 1000;
+    const whole = Math.floor(rounded);
+    const part = Math.round((rounded - whole) * 100) / 100;
+    const symbol = { 0.25: "¼", 0.5: "½", 0.75: "¾" }[part];
+    if (part === 0) return whole.toLocaleString("en-CA");
+    if (symbol) return `${whole ? whole.toLocaleString("en-CA") : ""}${symbol}`;
+    return rounded.toLocaleString("en-CA", { maximumFractionDigits: 2 });
+  },
+
+  amount(value) {
+    return (Math.round(value * 1000) / 1000).toLocaleString("en-CA", { maximumFractionDigits: 3 });
+  },
+
+  shortDate(date) {
+    return date.toLocaleDateString("en-CA", { month: "short", day: "numeric" });
+  },
+
+  range(start, days) {
+    const end = DateUtils.addDays(start, days - 1);
+    return days === 1 ? MathProof.shortDate(start) : `${MathProof.shortDate(start)} – ${MathProof.shortDate(end)}`;
+  },
+
+  // The steps as entered: custom segments (with alternating doses) or the simple taper's steps.
+  steps(inputs) {
+    const totalDays = Templates.totalTaperDays(inputs);
+    const steps = [];
+    if (inputs.useCustomOverride) {
+      let day = 0;
+      let dose = inputs.startingDose;
+      inputs.customSegments.forEach((segment, index) => {
+        if (index > 0 && (!segment || !(segment.repeats > 0))) return;
+        const repeats = index === 0 ? 1 : segment.repeats;
+        for (let repeat = 0; repeat < repeats; repeat += 1) {
+          if (index > 0) dose = Math.round((dose + segment.doseChange) * 1000) / 1000;
+          const days = segment?.daysPerStep > 0 ? segment.daysPerStep : 0;
+          if (days > 0) {
+            const alt = (inputs.customAlternates || []).find((span) => span.start === day && span.days === days);
+            steps.push({ start: day, days, dose, alt: alt ? alt.dose : null });
+          }
+          day += days;
+        }
+      });
+    } else if (inputs.daysPerStep > 0) {
+      for (let day = 0; day < totalDays; day += inputs.daysPerStep) {
+        steps.push({ start: day, days: Math.min(inputs.daysPerStep, totalDays - day), dose: Templates.standardDose(day, inputs), alt: null });
+      }
+    }
+    // The schedule stops at the first zero dose; so does the proof.
+    const kept = [];
+    for (const step of steps) {
+      if (step.start >= totalDays || NumberUtils.isNearZero(step.dose) || step.dose < 0) break;
+      kept.push({ ...step, days: Math.min(step.days, totalDays - step.start) });
+    }
+    return kept;
+  },
+
+  build(inputs, rows) {
+    const form = inputs.dosageForm;
+    const solution = form === "solution";
+    const counted = !solution && !inputs.doseOnly && inputs.strengths.length > 0;
+    const noun = MedicationTerms.plural(form, inputs.solutionUnit);
+    const unit = solution ? MedicationTerms.solutionUnitLabel(inputs.solutionUnit, 2) : "mg";
+    const strengths = counted ? inputs.strengths : [];
+    const stepTotals = Object.fromEntries(strengths.map((s) => [s.key, 0]));
+    let stepAmount = 0;
+    let stepDays = 0;
+    let inexactDays = 0;
+
+    const steps = MathProof.steps(inputs).map((step, index) => {
+      const startDate = DateUtils.addDays(inputs.taperStartDate, step.start);
+      const firstDays = step.alt != null ? Math.ceil(step.days / 2) : step.days;
+      const doses = [{ dose: step.dose, days: firstDays, offset: 0 }];
+      if (step.alt != null && step.days > 1) doses.push({ dose: step.alt, days: step.days - firstDays, offset: 1 });
+      const totals = Object.fromEntries(strengths.map((s) => [s.key, 0]));
+      const parts = doses.map((part) => {
+        stepAmount += part.dose * part.days;
+        const dates = step.alt != null
+          ? [0, 2, 4].filter((d) => part.offset + d < step.days).map((d) => MathProof.shortDate(DateUtils.addDays(startDate, part.offset + d))).join(", ") + (part.days > 3 ? "…" : "")
+          : "";
+        if (!counted) return { ...part, dates, lines: [] };
+        const allocation = Strengths.allocateDose(part.dose, ScheduleLogic.strengthsForDay(step.start + part.offset, inputs), { allowPartialTablets: inputs.allowPartialTablets });
+        if (!NumberUtils.isNearZero(allocation.finalRemainder)) {
+          inexactDays += part.days;
+          return { ...part, dates, inexact: true, lines: [] };
+        }
+        const lines = allocation.allocations.filter((a) => a.count > 0).map((a) => {
+          totals[a.key] += a.count * part.days;
+          stepTotals[a.key] += a.count * part.days;
+          return { key: a.key, strength: a.strength, perDay: a.count, total: a.count * part.days };
+        });
+        return { ...part, dates, lines };
+      });
+      stepDays += step.days;
+      return { number: index + 1, ...step, startDate, parts, totals };
+    });
+
+    // Second, independent count: add up the calendar day by day.
+    const calendarTotals = Object.fromEntries(strengths.map((s) => [s.key, 0]));
+    let calendarAmount = 0;
+    rows.forEach((row) => {
+      calendarAmount += row.doseMg;
+      if (!counted || row.warning) return;
+      row.allocations.forEach((a) => { if (a.key in calendarTotals) calendarTotals[a.key] += a.count; });
+    });
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    const agree = near(stepAmount, calendarAmount) && stepDays === rows.length &&
+      strengths.every((s) => near(stepTotals[s.key], calendarTotals[s.key]));
+    return { inputs, counted, solution, noun, unit, strengths, steps, stepTotals, calendarTotals, stepAmount, calendarAmount, stepDays, calendarDays: rows.length, inexactDays, agree };
+  },
+
+  markup(proof) {
+    const esc = Html.escape;
+    const { inputs, noun, unit, strengths, steps } = proof;
+    const Noun = noun.charAt(0).toUpperCase() + noun.slice(1);
+    const many = strengths.length > 1;
+    const drug = (inputs.drugName || "").trim();
+    const label = (s) => `${Formatters.dose(s.strength ?? s.value)} ${noun}`;
+    const amountText = (value) => `${MathProof.amount(value)} ${unit}`;
+    const doseText = (value) => (proof.solution ? amountText(value) : Formatters.dose(value));
+    const totalsText = (totals) => strengths.filter((s) => totals[s.key] > 0)
+      .map((s) => `${MathProof.fraction(totals[s.key])} × ${Formatters.dose(s.value)}`).join(" + ");
+    const first = steps[0]?.startDate;
+    const last = proof.calendarDays ? DateUtils.addDays(inputs.taperStartDate, proof.calendarDays - 1) : null;
+    const period = first && last ? `${Formatters.shortDateRange(first, last)} · ${proof.calendarDays} day${proof.calendarDays === 1 ? "" : "s"}` : "";
+    const strengthsLine = proof.counted ? `${drug ? `${esc(drug)} ` : ""}${strengths.map((s) => esc(label(s))).join(" and ")}` : esc(drug);
+
+    let head = "";
+    if (proof.counted) {
+      const needsRounding = strengths.some((s) => !Number.isInteger(Math.round(proof.calendarTotals[s.key] * 1000) / 1000));
+      head += `<div class="math-dispense"><span>Dispense</span>${strengths.map((s) =>
+        `<strong>${MathProof.fraction(proof.calendarTotals[s.key])} × ${drug ? `${esc(drug)} ` : ""}${esc(label(s))}</strong>`).join("")}
+        ${needsRounding ? `<small>Includes partial ${esc(noun)}: round up when dispensing.</small>` : ""}</div>`;
+      head += `<div class="math-check"><table><thead><tr><th scope="col">Counted</th>${strengths.map((s) => `<th scope="col" class="num">${esc(label(s))}</th>`).join("")}</tr></thead><tbody>
+        <tr><td>Step by step</td>${strengths.map((s) => `<td class="num">${MathProof.fraction(proof.stepTotals[s.key])}</td>`).join("")}</tr>
+        <tr><td>Day by day from the calendar</td>${strengths.map((s) => `<td class="num">${MathProof.fraction(proof.calendarTotals[s.key])}</td>`).join("")}</tr>
+        <tr><td>Total ${esc(drug || "amount")}</td><td class="num" colspan="${strengths.length}">${strengths.filter((s) => proof.calendarTotals[s.key] > 0).map((s) => `(${MathProof.fraction(proof.calendarTotals[s.key])} × ${MathProof.amount(s.value)})`).join(" + ") || "0"} = ${esc(amountText(strengths.reduce((t, s) => t + proof.calendarTotals[s.key] * s.value, 0)))}</td></tr>
+      </tbody></table>`;
+    } else {
+      head += `<div class="math-check"><table><tbody>
+        <tr><td>Total, step by step</td><td class="num">${esc(amountText(proof.stepAmount))}</td></tr>
+        <tr><td>Total, day by day from the calendar</td><td class="num">${esc(amountText(proof.calendarAmount))}</td></tr>
+      </tbody></table>`;
+    }
+    head += proof.agree
+      ? `<p class="math-ok">✓ The two counts agree, so the arithmetic adds up.</p></div>`
+      : `<p class="math-bad">The two counts don't agree. Don't dispense from this schedule: check the steps and generate it again.</p></div>`;
+    if (proof.inexactDays) head += `<p class="math-warn">${proof.inexactDays} day${proof.inexactDays === 1 ? "" : "s"} can't be made exactly with the chosen strengths, so ${proof.inexactDays === 1 ? "it isn't" : "they aren't"} in the counts or the total above. Change the strengths or the dose for ${proof.inexactDays === 1 ? "that day" : "those days"}.</p>`;
+    head += `<p class="math-note">This checks the math, not the prescription. Compare each step below with the prescription.</p>`;
+
+    const stepHtml = steps.map((step, index) => {
+      const rx = step.alt != null
+        ? `${doseText(step.dose)} alternating with ${doseText(step.alt)} for ${step.days} day${step.days === 1 ? "" : "s"}`
+        : `${doseText(step.dose)} daily for ${step.days} day${step.days === 1 ? "" : "s"}`;
+      const summary = proof.counted ? (totalsText(step.totals) ? `${totalsText(step.totals)} ${noun}` : "Not counted") : amountText(step.parts.reduce((t, p) => t + p.dose * p.days, 0));
+      let body = step.alt != null ? `<p class="math-first">Starts with ${esc(doseText(step.dose))} on day 1 (${esc(MathProof.shortDate(step.startDate))})</p>` : "";
+      if (proof.counted) {
+        const rowsHtml = step.parts.map((part) => {
+          const doseCell = (lines) => `<td>${esc(doseText(part.dose))}${lines}${part.dates ? `<span class="math-dates">${esc(part.dates)} (${part.days} day${part.days === 1 ? "" : "s"})</span>` : ""}</td>`;
+          if (part.inexact) return `<tr>${doseCell("")}<td colspan="${many ? 4 : 3}" class="math-inexact">Can't be made exactly with the chosen strengths: not counted</td></tr>`;
+          const made = " = " + part.lines.map((l) => `${MathProof.fraction(l.perDay)} × ${Formatters.dose(l.strength)}`).join(" + ");
+          return part.lines.map((line, i) => `<tr>${i === 0 ? doseCell(esc(made)) : "<td></td>"}${many ? `<td>${esc(Formatters.dose(line.strength))}</td>` : ""}<td class="num">${MathProof.fraction(line.perDay)}</td><td class="num">${part.days}</td><td class="num">${MathProof.fraction(line.total)}</td></tr>`).join("");
+        }).join("");
+        const totalCell = strengths.filter((s) => step.totals[s.key] > 0).map((s) => `${MathProof.fraction(step.totals[s.key])} × ${Formatters.dose(s.value)}`).join("<br>") || "0";
+        body += `<div class="math-table-wrap"><table class="math-table"><thead><tr><th scope="col">Dose</th>${many ? `<th scope="col">${esc(MedicationTerms.titleSingular(inputs.dosageForm))}</th>` : ""}<th scope="col" class="num">${esc(Noun)} per day</th><th scope="col" class="num">Days</th><th scope="col" class="num">Total ${esc(noun)}</th></tr></thead>
+          <tbody>${rowsHtml}<tr class="math-step-total"><td>Step ${step.number} total</td>${many ? "<td></td>" : ""}<td></td><td class="num">${step.days}</td><td class="num">${totalCell}</td></tr></tbody></table></div>`;
+      } else {
+        body += `<div class="math-table-wrap"><table class="math-table"><thead><tr><th scope="col">Dose</th><th scope="col" class="num">Days</th><th scope="col" class="num">Total</th></tr></thead><tbody>${step.parts.map((part) =>
+          `<tr><td>${esc(doseText(part.dose))}${part.dates ? `<span class="math-dates">${esc(part.dates)}</span>` : ""}</td><td class="num">${part.days}</td><td class="num">${esc(amountText(part.dose * part.days))}</td></tr>`).join("")}</tbody></table></div>`;
+      }
+      return `<details class="math-step"${index === 0 ? " open" : ""}><summary><span class="math-step-rx">Step ${step.number}: ${esc(rx)}<small>${esc(MathProof.range(step.startDate, step.days))}</small></span><span class="math-step-sum">${esc(summary)}</span></summary>${body}</details>`;
+    }).join("");
+
+    let overall = "";
+    if (proof.counted && steps.length > 1) {
+      overall = `<div class="math-table-wrap"><table class="math-table math-overall"><thead><tr><th scope="col">Whole taper</th>${strengths.map((s) => `<th scope="col" class="num">${esc(label(s))}</th>`).join("")}</tr></thead><tbody>
+        ${steps.map((step) => `<tr><td>Step ${step.number}</td>${strengths.map((s) => `<td class="num">${MathProof.fraction(step.totals[s.key])}</td>`).join("")}</tr>`).join("")}
+        <tr class="math-step-total"><td>Total</td>${strengths.map((s) => `<td class="num">${MathProof.fraction(proof.stepTotals[s.key])}</td>`).join("")}</tr></tbody></table></div>`;
+    }
+    return `<p class="math-sub">${strengthsLine ? `${strengthsLine} · ` : ""}${esc(period)}</p>${head}<div class="math-steps">${stepHtml}</div>${overall}`;
+  },
+
+  update(ok) {
+    const section = document.getElementById("math-proof");
+    const body = document.getElementById("math-proof-body");
+    if (!section || !body) return;
+    if (!ok) { section.hidden = true; body.innerHTML = ""; return; }
+    const { inputs, errors } = InputFactory.create();
+    if (errors.length) { section.hidden = true; return; }
+    const rows = ScheduleLogic.generateScheduleRows(inputs);
+    if (!rows.length) { section.hidden = true; return; }
+    const proof = MathProof.build(inputs, rows);
+    body.innerHTML = MathProof.markup(proof);
+    const lead = document.getElementById("math-proof-lead");
+    if (lead) lead.textContent = proof.counted ? `How the ${proof.noun} add up, step by step.` : "How the total adds up, step by step.";
+    section.hidden = false;
+  },
+};
+
+{
+  const baseRender = AppController.render;
+  AppController.render = function (...args) {
+    const ok = baseRender.apply(this, args);
+    try { MathProof.update(ok); } catch (error) { console.error(error); document.getElementById("math-proof")?.setAttribute("hidden", ""); }
+    return ok;
+  };
+}
