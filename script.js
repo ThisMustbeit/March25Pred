@@ -4411,6 +4411,23 @@ const MathProof = {
     return (Math.round(value * 1000) / 1000).toLocaleString("en-CA", { maximumFractionDigits: 3 });
   },
 
+  // Every date a dose covers, grouped by month: "Dec 14, 16, 18 · Jan 1, 3".
+  dateList(dates) {
+    const groups = [];
+    dates.forEach((date) => {
+      const month = date.toLocaleDateString("en-CA", { month: "short" });
+      const last = groups[groups.length - 1];
+      if (last && last.month === month && last.year === date.getFullYear()) last.days.push(date.getDate());
+      else groups.push({ month, year: date.getFullYear(), days: [date.getDate()] });
+    });
+    return groups.map((g) => `${g.month} ${g.days.join(", ")}`).join(" · ");
+  },
+
+  tipFor(part, dose) {
+    if (!part.allDates?.length) return "";
+    return `${dose} on ${part.days} day${part.days === 1 ? "" : "s"}: ${MathProof.dateList(part.allDates)}`;
+  },
+
   shortDate(date) {
     return date.toLocaleDateString("en-CA", { month: "short", day: "numeric" });
   },
@@ -4477,6 +4494,9 @@ const MathProof = {
         const dates = step.alt != null
           ? [0, 2, 4].filter((d) => part.offset + d < step.days).map((d) => MathProof.shortDate(DateUtils.addDays(startDate, part.offset + d))).join(", ") + (part.days > 3 ? "…" : "")
           : "";
+        const every = step.alt != null ? 2 : 1;
+        const allDates = Array.from({ length: part.days }, (_, i) => DateUtils.addDays(startDate, part.offset + i * every));
+        part = { ...part, allDates };
         if (!counted) return { ...part, dates, lines: [] };
         const allocation = Strengths.allocateDose(part.dose, ScheduleLogic.strengthsForDay(step.start + part.offset, inputs), { allowPartialTablets: inputs.allowPartialTablets });
         if (!NumberUtils.isNearZero(allocation.finalRemainder)) {
@@ -4555,17 +4575,27 @@ const MathProof = {
       let body = step.alt != null ? `<p class="math-first">Starts with ${esc(doseText(step.dose))} on day 1 (${esc(MathProof.shortDate(step.startDate))})</p>` : "";
       if (proof.counted) {
         const rowsHtml = step.parts.map((part) => {
-          const doseCell = (lines) => `<td>${esc(doseText(part.dose))}${lines}${part.dates ? `<span class="math-dates">${esc(part.dates)} (${part.days} day${part.days === 1 ? "" : "s"})</span>` : ""}</td>`;
-          if (part.inexact) return `<tr>${doseCell("")}<td colspan="${many ? 4 : 3}" class="math-inexact">Can't be made exactly with the chosen strengths: not counted</td></tr>`;
+          // In an alternating step, show each dose's days out of the step's total ("7 (out of 14)").
+          const tip = esc(MathProof.tipFor(part, doseText(part.dose)));
+          const daysCell = `<span class="math-tip-target" tabindex="0" data-tip="${tip}">${part.days}${step.alt != null ? ` <span class="math-of">(out of ${step.days} days)</span>` : ""}</span>`;
+          const doseCell = (lines) => `<td>${esc(doseText(part.dose))}${lines}${part.dates ? `<span class="math-dates"><span class="math-tip-target" tabindex="0" data-tip="${tip}">${esc(part.dates)} (${part.days} day${part.days === 1 ? "" : "s"})</span></span>` : ""}</td>`;
+          if (part.inexact) return `<tr>${doseCell("")}<td colspan="3" class="math-inexact">Can't be made exactly with the chosen strengths: not counted</td></tr>`;
           const made = " = " + part.lines.map((l) => `${MathProof.fraction(l.perDay)} × ${Formatters.dose(l.strength)}`).join(" + ");
-          return part.lines.map((line, i) => `<tr>${i === 0 ? doseCell(esc(made)) : "<td></td>"}${many ? `<td>${esc(Formatters.dose(line.strength))}</td>` : ""}<td class="num">${MathProof.fraction(line.perDay)}</td><td class="num">${part.days}</td><td class="num">${MathProof.fraction(line.total)}</td></tr>`).join("");
+          // One row per dose. With several strengths, each strength stacks inside the cell ("1 × 100 mg" over "1 × 50 mg").
+          const stack = (values) => (many
+            ? `<span class="math-stack">${values.map(([count, strength]) => `<span>${MathProof.fraction(count)} × ${esc(Formatters.dose(strength))}</span>`).join("")}</span>`
+            : MathProof.fraction(values[0]?.[0] ?? 0));
+          return `<tr>${doseCell(esc(made))}<td class="num" data-label="${esc(Noun)} per day">${stack(part.lines.map((l) => [l.perDay, l.strength]))}</td><td class="num" data-label="Days">${daysCell}</td><td class="num" data-label="Total ${esc(noun)}">${stack(part.lines.map((l) => [l.total, l.strength]))}</td></tr>`;
         }).join("");
-        const totalCell = strengths.filter((s) => step.totals[s.key] > 0).map((s) => `${MathProof.fraction(step.totals[s.key])} × ${Formatters.dose(s.value)}`).join("<br>") || "0";
-        body += `<div class="math-table-wrap"><table class="math-table"><thead><tr><th scope="col">Dose</th>${many ? `<th scope="col">${esc(MedicationTerms.titleSingular(inputs.dosageForm))}</th>` : ""}<th scope="col" class="num">${esc(Noun)} per day</th><th scope="col" class="num">Days</th><th scope="col" class="num">Total ${esc(noun)}</th></tr></thead>
-          <tbody>${rowsHtml}<tr class="math-step-total"><td>Step ${step.number} total</td>${many ? "<td></td>" : ""}<td></td><td class="num">${step.days}</td><td class="num">${totalCell}</td></tr></tbody></table></div>`;
+        const used = strengths.filter((s) => step.totals[s.key] > 0);
+        const totalCell = !used.length ? "0" : many
+          ? `<span class="math-stack">${used.map((s) => `<span>${MathProof.fraction(step.totals[s.key])} × ${esc(Formatters.dose(s.value))}</span>`).join("")}</span>`
+          : `${MathProof.fraction(step.totals[used[0].key])} × ${esc(Formatters.dose(used[0].value))}`;
+        body += `<div class="math-table-wrap"><table class="math-table"><thead><tr><th scope="col">Dose</th><th scope="col" class="num">${esc(Noun)} per day</th><th scope="col" class="num">Days</th><th scope="col" class="num">Total ${esc(noun)}</th></tr></thead>
+          <tbody>${rowsHtml}<tr class="math-step-total"><td>Step ${step.number} total</td><td class="math-empty"></td><td class="num" data-label="Days">${step.days}</td><td class="num" data-label="Total ${esc(noun)}">${totalCell}</td></tr></tbody></table></div>`;
       } else {
         body += `<div class="math-table-wrap"><table class="math-table"><thead><tr><th scope="col">Dose</th><th scope="col" class="num">Days</th><th scope="col" class="num">Total</th></tr></thead><tbody>${step.parts.map((part) =>
-          `<tr><td>${esc(doseText(part.dose))}${part.dates ? `<span class="math-dates">${esc(part.dates)}</span>` : ""}</td><td class="num">${part.days}</td><td class="num">${esc(amountText(part.dose * part.days))}</td></tr>`).join("")}</tbody></table></div>`;
+          `<tr><td>${esc(doseText(part.dose))}${part.dates ? `<span class="math-dates"><span class="math-tip-target" tabindex="0" data-tip="${esc(MathProof.tipFor(part, doseText(part.dose)))}">${esc(part.dates)}</span></span>` : ""}</td><td class="num"><span class="math-tip-target" tabindex="0" data-tip="${esc(MathProof.tipFor(part, doseText(part.dose)))}">${part.days}${step.alt != null ? ` <span class="math-of">(out of ${step.days} days)</span>` : ""}</span></td><td class="num">${esc(amountText(part.dose * part.days))}</td></tr>`).join("")}</tbody></table></div>`;
       }
       return `<details class="math-step"${index === 0 ? " open" : ""}><summary><span class="math-step-rx">Step ${step.number}: ${esc(rx)}<small>${esc(MathProof.range(step.startDate, step.days))}</small></span><span class="math-step-sum">${esc(summary)}</span></summary>${body}</details>`;
     }).join("");
@@ -4595,6 +4625,53 @@ const MathProof = {
     section.hidden = false;
   },
 };
+
+// One floating pop-up for the date lists (tables scroll sideways, so a CSS pop-up would be cut off).
+{
+  const tip = document.createElement("div");
+  tip.className = "math-tip";
+  tip.setAttribute("role", "tooltip");
+  tip.id = "math-tip";
+  tip.hidden = true;
+  document.body.append(tip);
+  let current = null;
+  const show = (target) => {
+    if (!target?.dataset.tip) return;
+    current = target;
+    tip.textContent = target.dataset.tip;
+    tip.hidden = false;
+    target.setAttribute("aria-describedby", "math-tip");
+    const box = target.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, box.left + box.width / 2 - width / 2));
+    const above = box.top - tip.offsetHeight - 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${above > 8 ? above : box.bottom + 8}px`;
+  };
+  const hide = () => {
+    current?.removeAttribute("aria-describedby");
+    current = null;
+    tip.hidden = true;
+  };
+  const host = () => document.getElementById("math-proof-body");
+  document.addEventListener("mouseover", (event) => {
+    const target = event.target.closest?.(".math-tip-target");
+    if (target && host()?.contains(target)) show(target);
+    else if (current && !event.target.closest?.(".math-tip")) hide();
+  });
+  document.addEventListener("focusin", (event) => {
+    const target = event.target.closest?.(".math-tip-target");
+    if (target) show(target); else hide();
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target.closest?.(".math-tip-target");
+    if (target) { current === target && !tip.hidden ? hide() : show(target); return; }
+    if (!event.target.closest?.(".math-tip")) hide();
+  });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hide(); });
+  window.addEventListener("scroll", hide, { passive: true });
+  window.addEventListener("resize", hide);
+}
 
 {
   const baseRender = AppController.render;

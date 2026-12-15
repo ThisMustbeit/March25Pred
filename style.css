@@ -5007,3 +5007,25 @@ body.guided-preview-active .layout-compare--full { display: none; }
   .dl-days-wrap .dl-cell-days { width: 100%; flex: none; min-width: 0; }
   .dl-days-flag { white-space: normal; }
 }
+.math-of { color: var(--muted); font-size: 0.85em; white-space: nowrap; }
+.math-tip-target { cursor: help; border-bottom: 1px dotted var(--border-strong); }
+.math-tip-target:hover, .math-tip-target:focus-visible { border-bottom-color: var(--accent); outline: none; color: var(--accent-dark); }
+.math-tip { position: fixed; z-index: 1000; max-width: min(22rem, calc(100vw - 16px)); background: #13232b; color: #fff; border-radius: var(--radius-sm); padding: 0.55rem 0.75rem; font-size: 0.86rem; line-height: 1.5; box-shadow: 0 6px 18px rgba(19, 35, 43, 0.2); pointer-events: none; }
+.math-tip[hidden] { display: none; }
+.math-stack { display: inline-grid; gap: 0.2rem; justify-items: end; white-space: nowrap; }
+@media (max-width: 640px) {
+  .math-step > summary { grid-template-columns: 1rem minmax(0, 1fr); }
+  .math-step-sum { grid-column: 2; text-align: left; }
+  .math-step:not(.math-overall) .math-table thead { display: none; }
+  .math-step .math-table, .math-step .math-table tbody { display: block; }
+  .math-step .math-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.15rem 0.5rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
+  .math-step .math-table td { border: 0; padding: 0; }
+  .math-step .math-table td:first-child { grid-column: 1 / -1; margin-bottom: 0.25rem; }
+  .math-step .math-table td.num { text-align: left; }
+  .math-step .math-table td[data-label]::before { content: attr(data-label); display: block; font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+  .math-step .math-table .math-stack { justify-items: start; }
+  .math-step .math-table .math-empty { display: none; }
+  .math-step .math-table .math-step-total td:first-child { margin-bottom: 0; }
+  .math-step .math-table .math-step-total td[data-label="Days"] { grid-column: 2; }
+  .math-step .math-table .math-inexact { grid-column: 1 / -1; }
+}
