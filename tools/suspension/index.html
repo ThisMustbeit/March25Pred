@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Antibiotic mg to mL Calculator | CalendRx</title>
-  <meta name="description" content="Convert mg to mL or mL to mg for antibiotic suspensions at 250 mg/5 mL and 125 mg/5 mL. See the liquid medication conversion calculation.">
+  <meta name="description" content="Convert mg to mL or mL to mg for antibiotic suspensions at 250 mg/5 mL, 125 mg/5 mL or any custom strength. See the liquid medication conversion calculation.">
   <link rel="canonical" href="https://calendrx.ca/tools/suspension/">
   <link rel="icon" href="/website-icon.png" type="image/png">  <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/tools/suspension/suspension.css"><script src="/tools/suspension/suspension.js" defer></script>
@@ -16,7 +16,16 @@
       <h2 id="converter-title">Convert an amount</h2>
       <form id="conversion-form" novalidate>
         <label for="direction">Conversion<select id="direction"><option value="mg-to-ml" selected>mg → mL</option><option value="ml-to-mg">mL → mg</option></select></label>
-        <label for="strength">Suspension strength<select id="strength"><option value="250" selected>250 mg / 5 mL (50 mg/mL)</option><option value="125">125 mg / 5 mL (25 mg/mL)</option></select></label>
+        <label for="strength">Suspension strength<select id="strength"><option value="250" selected>250 mg / 5 mL (50 mg/mL)</option><option value="125">125 mg / 5 mL (25 mg/mL)</option><option value="custom">Custom strength</option></select></label>
+        <fieldset id="custom-strength" class="custom-strength" hidden>
+          <legend>Custom strength (as written on the bottle)</legend>
+          <div class="custom-strength-row">
+            <label for="custom-mg"><span class="visually-hidden">Milligrams</span><span class="unit-input"><input id="custom-mg" type="number" inputmode="decimal" step="any" min="0" placeholder="e.g. 200" aria-describedby="conversion-error"><span>mg</span></span></label>
+            <span class="custom-in">in</span>
+            <label for="custom-ml"><span class="visually-hidden">Millilitres</span><span class="unit-input"><input id="custom-ml" type="number" inputmode="decimal" step="any" min="0" placeholder="e.g. 5" aria-describedby="conversion-error"><span>mL</span></span></label>
+          </div>
+          <p id="custom-concentration" class="custom-concentration"></p>
+        </fieldset>
         <label for="amount"><span id="amount-label">Amount in mg</span><input id="amount" type="number" inputmode="decimal" step="any" min="0" placeholder="e.g. 250" aria-describedby="conversion-error" required></label>
         <p id="conversion-error" role="alert"></p>
         <div class="conversion-actions"><button type="submit" class="button">Convert</button><button type="reset" class="button button-secondary">Reset</button></div>
